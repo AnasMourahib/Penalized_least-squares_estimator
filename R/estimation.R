@@ -1,11 +1,8 @@
 # ============================================================
-# Estimation, cross-validation, and overstep selection
-# Required beforehand: source("helper_functions.R"), load main.dll,
-# and define/load stdfEmp().
+# Penalized least-squares estimation, cross-validation and selection of the
+# number of columns. Requires R/helper_functions.R, the compiled C code
+# (src/main.c) and the package tailDepFun (stdfEmp). See README.md.
 # ============================================================
-
-
-
 
 param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, start_dep = NULL, type = c("SSR_row_HR", "SSR_row_log"), p, w, task = NULL, seed = NULL, maxit = 1000, refit_dep_after_joint = FALSE) {
   type <- match.arg(type)
@@ -247,11 +244,15 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
 
 
 
+# Fits models with num_col = 1, 2, ... columns and stops at the first fit with a
+# zero column; returns the last fit without a zero column.
+# N, type_noise, shape and sparse_proportion are not used; they are kept so that
+# existing simulation scripts keep working.
 main_oversteps_path_fold <- function(
-    lambda_grid, N, grid, start = NULL,
+    lambda_grid, N = NULL, grid, start = NULL,
     type = c("SSR_row_HR", "SSR_row_log"), k, p, num_class = 5, cl,
-    type_noise = NULL, shape = NULL, d, r, sparse_proportion,
-    X, q, R, task, seed, max_num_col = 5, zero_tolerance = 1e-8,
+    type_noise = NULL, shape = NULL, d = ncol(X), r = NULL, sparse_proportion = NULL,
+    X, q = nrow(grid), R = apply(X, 2, rank), task = NULL, seed = NULL, max_num_col = 5, zero_tolerance = 1e-8,
     maxit_cv = 250, maxit_final = 1000, cv_tolerance = 0.001,
     refined_grid_length = 15, refined_grid = 0,
     type_CV = c("cross_validation_path_fold2", "cross_validation_standard"),
@@ -394,4 +395,15 @@ main_oversteps_path_fold <- function(
   last_valid_Estimation$num_col <- last_valid_num_col
   last_valid_Estimation$diagnostics <- diagnostics
   last_valid_Estimation
+}
+
+
+# Creates the cluster used for the cross-validation folds: one worker per fold is enough.
+# dll_path is the compiled C code, e.g. "src/main.so" (Linux/macOS) or "src/main.dll" (Windows).
+make_pls_cluster <- function(n_workers, dll_path) {
+  dll_path <- normalizePath(dll_path)
+  cl <- parallel::makeCluster(n_workers)
+  parallel::clusterExport(cl, varlist = c("param_estim_path_fold2", "cross_validation_path_fold2", "cross_validation_standard", "construct_symmetric_matrix_2", "normalize_group"), envir = environment(make_pls_cluster))
+  parallel::clusterCall(cl, function(path) { dyn.load(path); NULL }, dll_path)
+  cl
 }
