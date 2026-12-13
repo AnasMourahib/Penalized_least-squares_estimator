@@ -101,12 +101,12 @@ param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, st
 
 cross_validation_standard <- function(lambda, d, r, grid, num_col = NULL, start,
                                       type = c("SSR_row_HR", "SSR_row_log"), p, w,
-                                      num_class = 5, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free" ) {
+                                      num_class = 5, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free", start_dep = NULL ) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
   q <- nrow(grid); scores <- rep(Inf, num_class)
   for (class_k in seq_len(num_class)) {
-    fit <- tryCatch(param_estim_path_fold2(d, r, grid, lambda, num_col, start, NULL, type, p,
+    fit <- tryCatch(param_estim_path_fold2(d, r, grid, lambda, num_col, start, start_dep, type, p,
                                            w$train[[class_k]], task, seed, maxit_cv , refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param ), error = function(e) NULL)
     if (is.null(fit)) next
     dep_C <- if (type == "SSR_row_log") rep(fit$pls_dep_vector, num_col) else fit$pls_dep_vector
@@ -119,7 +119,7 @@ cross_validation_standard <- function(lambda, d, r, grid, num_col = NULL, start,
 
 
 
-cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_col = NULL, start, type = c("SSR_row_HR", "SSR_row_log"), p, w_train, w_test, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free") {
+cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_col = NULL, start, type = c("SSR_row_HR", "SSR_row_log"), p, w_train, w_test, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free", start_dep = NULL) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
 
@@ -131,7 +131,7 @@ cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_co
   lambda_sorted <- lambda_grid[lambda_order]
   scores_sorted <- rep(Inf, length(lambda_sorted))
   current_A <- start
-  current_dep <- if (type == "SSR_row_HR") rep(0.2, v) else 0.2
+  current_dep <- if (!is.null(start_dep)) start_dep else if (type == "SSR_row_HR") rep(0.2, v) else 0.2
 
   p_C <- as.double(p)
   d_C <- as.integer(d)
@@ -171,7 +171,7 @@ cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_co
 main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = NULL,
                      type = c("SSR_row_HR", "SSR_row_log"), k, p, num_class = 5, cl,
                      d, r, task, seed, maxit_cv = 250, maxit_final = 1000,
-                     cv_tolerance = 0.001, refined_grid_length = 15, refined_grid = 0 , type_CV = c("cross_validation_path_fold2" , "cross_validation_standard") , use_cv_tolerance = TRUE ,refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free") {
+                     cv_tolerance = 0.001, refined_grid_length = 15, refined_grid = 0 , type_CV = c("cross_validation_path_fold2" , "cross_validation_standard") , use_cv_tolerance = TRUE ,refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL, gamma_param = "free", start_dep = NULL) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
   if (is.null(start)) start <- as.double(t(starting_point(X, num_col)))
@@ -184,7 +184,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
         lambda_grid = current_grid, d = d, r = r, grid = grid,
         num_col = num_col, start = start, type = type, p = p,
         w_train = w$train, w_test = w$test, task = task,
-        seed = seed, maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param
+        seed = seed, maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param, start_dep = start_dep
       )
 
       score_matrix <- do.call(rbind, fold_scores)
@@ -196,7 +196,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
         d = d, r = r, grid = grid, num_col = num_col,
         start = start, type = type, p = p, w = w,
         num_class = num_class, task = task, seed = seed,
-        maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param
+        maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param, start_dep = start_dep
       ))
 
       score_matrix <- matrix(scores, nrow = 1L)
@@ -247,7 +247,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
     final_grid <- broad_grid; final_eval <- broad_eval; final_sel <- broad_sel
   }
 
-  estimation <- param_estim_path_fold2(d, r, grid, final_sel$lambda_selected, num_col, start, NULL,
+  estimation <- param_estim_path_fold2(d, r, grid, final_sel$lambda_selected, num_col, start, start_dep,
                                        type, p, w_total, task, seed, maxit_final , refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param)
   list(lambda_optim = final_sel$lambda_selected, selected_index = final_sel$selected,
        cv_score_selected = final_sel$cv_selected, lambda_min = final_sel$lambda_min,
@@ -275,7 +275,7 @@ main_oversteps_path_fold <- function(
     refined_grid_length = 15, refined_grid = 0,
     type_CV = c("cross_validation_path_fold2", "cross_validation_standard"),
     use_cv_tolerance = TRUE, refit_dep_after_joint = FALSE,
-    lower_dep = NULL, upper_dep = NULL, gamma_param = "free", verbose = TRUE
+    lower_dep = NULL, upper_dep = NULL, gamma_param = "free", start_dep = NULL, verbose = TRUE
 ) {
   type <- match.arg(type)
   type_CV <- match.arg(type_CV)
@@ -326,7 +326,7 @@ main_oversteps_path_fold <- function(
       type_CV = type_CV,
       use_cv_tolerance = use_cv_tolerance,
       refit_dep_after_joint = refit_dep_after_joint,
-      lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param
+      lower_dep = lower_dep, upper_dep = upper_dep, gamma_param = gamma_param, start_dep = start_dep
     )
 
     A_hat <- current_Estimation$Estimation$pls_matrix

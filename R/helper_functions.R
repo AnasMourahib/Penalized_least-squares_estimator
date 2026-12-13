@@ -56,6 +56,23 @@ chol_par_from_gamma_vector <- function(gamma_vector, d, min_eigen = 1e-6) {
   L[lower.tri(L, diag = TRUE)]
 }
 
+# Empirical variogram (Engelke and Hitz, 2020): for each variable m, the variance of
+# log Y_s - log Y_t over the observations with Y_m above its p-quantile, on the unit-Pareto
+# scale, averaged over m. Each term, and hence the average, is a valid variogram matrix.
+empirical_variogram <- function(X, p = 0.985) {
+  n <- nrow(X); d <- ncol(X)
+  Y <- apply(X, 2, function(x) 1 / (1 - rank(x) / (n + 1)))
+  G <- matrix(0, d, d)
+  for (m in seq_len(d)) {
+    L <- log(Y[Y[, m] > stats::quantile(Y[, m], p), , drop = FALSE])
+    C <- stats::cov(L)
+    G <- G + outer(diag(C), diag(C), "+") - 2 * C
+  }
+  G <- G / d
+  dimnames(G) <- list(colnames(X), colnames(X))
+  G
+}
+
 normalize_group <- function(v, group_size) {
   if (length(v) %% group_size != 0L) stop("length(v) must be divisible by group_size.")
   out <- v
