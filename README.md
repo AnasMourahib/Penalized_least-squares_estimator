@@ -9,7 +9,7 @@ R and C code for the penalized least-squares (PLS) estimator of the coefficient 
 - `src/main.c`: the stable tail dependence functions and the penalized least-squares criteria (`SSR_row_HR`, `SSR_row_log`), called from R through `.C`.
 - `examples/fit_your_data.R`: fit the model to your own data.
 - `examples/simulation_example.R`: simulate from a mixture HR model, fit it, and compare the extreme directions.
-- `examples/equity_study_fit.R` and `examples/submit_*.sh`: the equity study (choice of $k$, fit on the training residuals, bootstrap refits) as SLURM jobs.
+- `examples/equity_study_fit.R` and `examples/submit_*.sh`: the equity study (fit on the training residuals, bootstrap refits) as SLURM jobs.
 
 The previous version of the repository, with the scripts and results of the paper, is in the branch `archive-before-cleanup-`.
 

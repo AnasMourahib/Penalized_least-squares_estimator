@@ -1,9 +1,9 @@
 #!/bin/bash
-# Bootstrap refits, after "Rscript examples/equity_study_fit.R select".
-#   Timing test, one sample with CV:     sbatch --array=1 examples/submit_boot.sh cv
-#   All samples with CV (one per job):   sbatch --array=1-100 examples/submit_boot.sh cv
-#   All samples, lambda and number of columns fixed (10 samples per job):
+# Bootstrap refits, after examples/submit_fit.sh has finished.
+#   Lambda and number of columns fixed from the training fit (10 samples per job):
 #                                         sbatch --array=1-10 examples/submit_boot.sh fixed
+#   With CV in every sample (one sample per job):
+#                                         sbatch --array=1-100 examples/submit_boot.sh cv
 #SBATCH --job-name=pls_boot
 #SBATCH --cpus-per-task=6
 #SBATCH --mem=8G
@@ -11,7 +11,7 @@
 #SBATCH --output=pls_boot_%a.out
 ##SBATCH --partition=public-cpu
 
-MODE=${1:-cv}
+MODE=${1:-fixed}
 if [ "$MODE" = "fixed" ]; then
   B_START=$(( (SLURM_ARRAY_TASK_ID - 1) * 10 + 1 )); B_END=$(( SLURM_ARRAY_TASK_ID * 10 ))
 else
