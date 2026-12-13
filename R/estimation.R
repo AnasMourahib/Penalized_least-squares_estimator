@@ -4,7 +4,7 @@
 # (src/main.c) and the package tailDepFun (stdfEmp). See README.md.
 # ============================================================
 
-param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, start_dep = NULL, type = c("SSR_row_HR", "SSR_row_log"), p, w, task = NULL, seed = NULL, maxit = 1000, refit_dep_after_joint = FALSE) {
+param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, start_dep = NULL, type = c("SSR_row_HR", "SSR_row_log"), p, w, task = NULL, seed = NULL, maxit = 1000, refit_dep_after_joint = FALSE, lower_dep = NULL, upper_dep = NULL) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
   if (!is.null(seed)) set.seed(seed)
@@ -34,8 +34,14 @@ param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, st
     if (is.finite(value)) value else 1e16
   }
 
-  lower_dep <- if (type == "SSR_row_log") rep(0.1, v) else rep(0.05, v)
-  upper_dep <- if (type == "SSR_row_log") rep(0.3, v) else rep(1, v)
+  # Bounds of the dependence parameters (alpha for the logistic, the variogram entries for HR).
+  # Defaults: [0.1, 0.3] (logistic) and [0.05, 1] (HR), as in the simulations; a single value is recycled.
+  if (is.null(lower_dep)) lower_dep <- if (type == "SSR_row_log") 0.1 else 0.05
+  if (is.null(upper_dep)) upper_dep <- if (type == "SSR_row_log") 0.3 else 1
+  lower_dep <- rep_len(lower_dep, v)
+  upper_dep <- rep_len(upper_dep, v)
+  if (any(lower_dep >= upper_dep)) stop("lower_dep must be smaller than upper_dep.")
+  start_dep <- pmin(pmax(start_dep, lower_dep), upper_dep)
 
 
   # Stage 1: jointly estimate A and dependence
@@ -83,13 +89,13 @@ param_estim_path_fold2 <- function(d, r, grid, lambda, num_col = NULL, start, st
 
 cross_validation_standard <- function(lambda, d, r, grid, num_col = NULL, start,
                                       type = c("SSR_row_HR", "SSR_row_log"), p, w,
-                                      num_class = 5, task, seed, maxit_cv = 250 ,  refit_dep_after_joint ) {
+                                      num_class = 5, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL ) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
   q <- nrow(grid); scores <- rep(Inf, num_class)
   for (class_k in seq_len(num_class)) {
     fit <- tryCatch(param_estim_path_fold2(d, r, grid, lambda, num_col, start, NULL, type, p,
-                                           w$train[[class_k]], task, seed, maxit_cv , refit_dep_after_joint ), error = function(e) NULL)
+                                           w$train[[class_k]], task, seed, maxit_cv , refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep ), error = function(e) NULL)
     if (is.null(fit)) next
     dep_C <- if (type == "SSR_row_log") rep(fit$pls_dep_vector, num_col) else fit$pls_dep_vector
     scores[class_k] <- .C(type, as.double(p), as.double(0), as.double(t(fit$pls_matrix)),
@@ -101,7 +107,7 @@ cross_validation_standard <- function(lambda, d, r, grid, num_col = NULL, start,
 
 
 
-cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_col = NULL, start, type = c("SSR_row_HR", "SSR_row_log"), p, w_train, w_test, task, seed, maxit_cv = 250 ,  refit_dep_after_joint) {
+cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_col = NULL, start, type = c("SSR_row_HR", "SSR_row_log"), p, w_train, w_test, task, seed, maxit_cv = 250 ,  refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
 
@@ -124,7 +130,7 @@ cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_co
 
   for (j in seq_along(lambda_sorted)) {
     fit <- tryCatch(
-      param_estim_path_fold2(d, r, grid, lambda_sorted[j], num_col, current_A, current_dep, type, p, w_train[[class_k]], task, seed, maxit_cv ,  refit_dep_after_joint),
+      param_estim_path_fold2(d, r, grid, lambda_sorted[j], num_col, current_A, current_dep, type, p, w_train[[class_k]], task, seed, maxit_cv ,  refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep),
       error = function(e) {
         message("Fold ", class_k, ", lambda ", lambda_sorted[j], ": ", conditionMessage(e))
         NULL
@@ -153,7 +159,7 @@ cross_validation_path_fold2 <- function(class_k, lambda_grid, d, r, grid, num_co
 main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = NULL,
                      type = c("SSR_row_HR", "SSR_row_log"), k, p, num_class = 5, cl,
                      d, r, task, seed, maxit_cv = 250, maxit_final = 1000,
-                     cv_tolerance = 0.001, refined_grid_length = 15, refined_grid = 0 , type_CV = c("cross_validation_path_fold2" , "cross_validation_standard") , use_cv_tolerance = TRUE ,refit_dep_after_joint) {
+                     cv_tolerance = 0.001, refined_grid_length = 15, refined_grid = 0 , type_CV = c("cross_validation_path_fold2" , "cross_validation_standard") , use_cv_tolerance = TRUE ,refit_dep_after_joint, lower_dep = NULL, upper_dep = NULL) {
   type <- match.arg(type)
   if (is.null(num_col)) num_col <- r
   if (is.null(start)) start <- as.double(t(starting_point(X, num_col)))
@@ -166,7 +172,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
         lambda_grid = current_grid, d = d, r = r, grid = grid,
         num_col = num_col, start = start, type = type, p = p,
         w_train = w$train, w_test = w$test, task = task,
-        seed = seed, maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint
+        seed = seed, maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep
       )
 
       score_matrix <- do.call(rbind, fold_scores)
@@ -178,7 +184,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
         d = d, r = r, grid = grid, num_col = num_col,
         start = start, type = type, p = p, w = w,
         num_class = num_class, task = task, seed = seed,
-        maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint
+        maxit_cv = maxit_cv , refit_dep_after_joint = refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep
       ))
 
       score_matrix <- matrix(scores, nrow = 1L)
@@ -230,7 +236,7 @@ main_fit <- function(X, w, w_total, lambda_grid, grid, num_col = NULL, start = N
   }
 
   estimation <- param_estim_path_fold2(d, r, grid, final_sel$lambda_selected, num_col, start, NULL,
-                                       type, p, w_total, task, seed, maxit_final , refit_dep_after_joint)
+                                       type, p, w_total, task, seed, maxit_final , refit_dep_after_joint, lower_dep = lower_dep, upper_dep = upper_dep)
   list(lambda_optim = final_sel$lambda_selected, selected_index = final_sel$selected,
        cv_score_selected = final_sel$cv_selected, lambda_min = final_sel$lambda_min,
        index_min = final_sel$index_min, cv_min = final_sel$cv_min,
@@ -257,7 +263,7 @@ main_oversteps_path_fold <- function(
     refined_grid_length = 15, refined_grid = 0,
     type_CV = c("cross_validation_path_fold2", "cross_validation_standard"),
     use_cv_tolerance = TRUE, refit_dep_after_joint = FALSE,
-    verbose = TRUE
+    lower_dep = NULL, upper_dep = NULL, verbose = TRUE
 ) {
   type <- match.arg(type)
   type_CV <- match.arg(type_CV)
@@ -307,7 +313,8 @@ main_oversteps_path_fold <- function(
       refined_grid = refined_grid,
       type_CV = type_CV,
       use_cv_tolerance = use_cv_tolerance,
-      refit_dep_after_joint = refit_dep_after_joint
+      refit_dep_after_joint = refit_dep_after_joint,
+      lower_dep = lower_dep, upper_dep = upper_dep
     )
 
     A_hat <- current_Estimation$Estimation$pls_matrix
