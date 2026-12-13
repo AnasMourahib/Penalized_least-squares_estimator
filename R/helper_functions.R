@@ -1,6 +1,8 @@
 # ============================================================
-# Helper functions required by estimation_main.R
-# stdfEmp() must be supplied by its source file or package.
+# Helper functions: utilities, cross-validation weights, starting values,
+# evaluation of extreme directions, and data generators for simulations.
+# Requires the packages tailDepFun (stdfEmp), mev (rmev, for simulations),
+# gtools (permutations, for shuffleCols), and copula + matrixcalc (Noise_simulator).
 # ============================================================
 
 construct_symmetric_matrix_2 <- function(vec) {
@@ -37,17 +39,21 @@ normalize_group <- function(v, group_size) {
   out
 }
 
+# Cross-validation weights: empirical stdf on each training fold and test fold.
+# Fold sizes and thresholds as in the original code: (1 - 1/num_class) * k on the
+# training part and k / num_class on the test part (stdfEmp truncates k to an integer).
+# The fold boundaries coincide with the original ones when N is divisible by num_class.
 W_calculus <- function(k, num_class, X, grid, q = nrow(grid)) {
-  if (q != nrow(grid)) stop("q must equal nrow(grid).")
-  N <- nrow(X); folds <- split(seq_len(N), cut(seq_len(N), num_class, labels = FALSE))
-  W_train <- W_test <- vector("list", num_class)
+  N <- nrow(X)
+  bounds <- round(seq(0, N, length.out = num_class + 1L))
+  W_train <- vector("list", num_class)
+  W_test <- vector("list", num_class)
   for (class_k in seq_len(num_class)) {
-    test_index <- folds[[class_k]]; train_index <- setdiff(seq_len(N), test_index)
-    R_train <- apply(X[train_index, , drop = FALSE], 2, rank)
+    test_index <- (bounds[class_k] + 1L):bounds[class_k + 1L]
+    R_train <- apply(X[-test_index, , drop = FALSE], 2, rank)
     R_test <- apply(X[test_index, , drop = FALSE], 2, rank)
-    k_train <- max(1, round(length(train_index) / N * k)); k_test <- max(1, round(length(test_index) / N * k))
-    W_train[[class_k]] <- vapply(seq_len(q), function(m) stdfEmp(R_train, k_train, grid[m, ]), numeric(1))
-    W_test[[class_k]] <- vapply(seq_len(q), function(m) stdfEmp(R_test, k_test, grid[m, ]), numeric(1))
+    W_train[[class_k]] <- sapply(seq_len(q), function(m) stdfEmp(R_train, k = (1 - 1 / num_class) * k, grid[m, ]))
+    W_test[[class_k]] <- sapply(seq_len(q), function(m) stdfEmp(R_test, k = (1 / num_class) * k, grid[m, ]))
   }
   list(train = W_train, test = W_test)
 }
@@ -74,22 +80,27 @@ EDS <- function(L1, L2) {
   1 - length(intersect(s1, s2)) / length(union_set)
 }
 
-simulate_sparse_A <- function(d, r, sparse_proportion = 0.3, support = NULL, min_nonzero_per_row = 2L, require_nonzero_columns = TRUE, max_attempts = 10000L) {
+simulate_sparse_A <- function(d, r, sparse_proportion, support = NULL,
+                              min_nonzero_per_row = 2L,
+                              require_nonzero_columns = TRUE,
+                              max_attempts = 10000L, min_A = 0.2) {
   if (d < 1L || r < 1L) stop("d and r must be positive.")
   if (sparse_proportion < 0 || sparse_proportion >= 1) stop("sparse_proportion must be in [0,1).")
+  if (min_A <= 0 || min_A >= 1) stop("min_A must be in (0,1).")
 
   is_valid <- function(S) {
     signatures <- apply(S, 2, paste0, collapse = "")
     all(rowSums(S) >= min_nonzero_per_row) &&
       (!require_nonzero_columns || all(colSums(S) > 0L)) &&
-      length(unique(signatures)) == r
+      length(unique(signatures)) == r &&
+      all(rowSums(S) * min_A <= 1)
   }
 
   if (!is.null(support)) {
     if (!is.matrix(support) || !all(dim(support) == c(d, r))) stop("support must be a d x r matrix.")
     if (!all(support %in% c(0, 1))) stop("support must contain only 0 and 1.")
-    support_matrix <- matrix(as.integer(support), nrow = d, ncol = r)
 
+    support_matrix <- matrix(as.integer(support), d, r)
     if (!is_valid(support_matrix)) stop("The specified support does not satisfy the constraints.")
   } else {
     total_entries <- d * r
@@ -99,9 +110,11 @@ simulate_sparse_A <- function(d, r, sparse_proportion = 0.3, support = NULL, min
     if (target_nonzero < minimum_nonzero) stop("The requested sparsity is incompatible with the constraints.")
 
     support_matrix <- NULL
+
     for (attempt in seq_len(max_attempts)) {
       candidate <- matrix(0L, d, r)
       candidate[sample.int(total_entries, target_nonzero)] <- 1L
+
       if (is_valid(candidate)) {
         support_matrix <- candidate
         break
@@ -112,11 +125,18 @@ simulate_sparse_A <- function(d, r, sparse_proportion = 0.3, support = NULL, min
   }
 
   A <- matrix(0, d, r)
-  A[support_matrix == 1L] <- runif(sum(support_matrix), 0.1, 0.9)
-  A <- A / rowSums(A)
+
+  for (i in seq_len(d)) {
+    active <- which(support_matrix[i, ] == 1L)
+    m <- length(active)
+    remaining <- 1 - m * min_A
+    weights <- rexp(m)
+
+    A[i, active] <- min_A + remaining * weights / sum(weights)
+  }
+
   A
 }
-
 
 simulate_sparse_A_pairs <- function(d = 3L, r = 3L, min_value = 0.1, max_value = 0.9) {
   if (d != 3L || r != 3L) stop("This function requires d = r = 3.")
