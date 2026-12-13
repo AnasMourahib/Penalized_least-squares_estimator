@@ -29,6 +29,33 @@ construct_symmetric_matrix_2 <- function(vec) {
   return(mat)
 }
 
+# Cholesky parametrization of a variogram matrix (used with gamma_param = "cholesky").
+# A symmetric d x d matrix Gamma with zero diagonal is a valid variogram matrix iff
+# Sigma^(1) = (Gamma_1s + Gamma_1t - Gamma_st)/2, s,t = 2..d, is positive definite.
+# theta holds the lower triangle (column by column) of the Cholesky factor L of Sigma^(1),
+# with the log of its diagonal; the variogram vector is the upper triangle of Gamma, row by row.
+gamma_vector_from_chol_par <- function(theta, d) {
+  m <- d - 1L
+  L <- matrix(0, m, m)
+  L[lower.tri(L, diag = TRUE)] <- theta
+  diag(L) <- exp(diag(L))
+  S <- tcrossprod(L)
+  G <- matrix(0, d, d)
+  G[1, -1] <- G[-1, 1] <- diag(S)
+  G[-1, -1] <- outer(diag(S), diag(S), "+") - 2 * S
+  t(G)[lower.tri(G)]
+}
+
+chol_par_from_gamma_vector <- function(gamma_vector, d, min_eigen = 1e-6) {
+  G <- construct_symmetric_matrix_2(gamma_vector)
+  S <- (outer(G[1, -1], G[1, -1], "+") - G[-1, -1, drop = FALSE]) / 2
+  e <- eigen(S, symmetric = TRUE)
+  if (min(e$values) < min_eigen) S <- e$vectors %*% diag(pmax(e$values, min_eigen), nrow = length(e$values)) %*% t(e$vectors)  # nearest positive definite
+  L <- t(chol(S))
+  diag(L) <- log(diag(L))
+  L[lower.tri(L, diag = TRUE)]
+}
+
 normalize_group <- function(v, group_size) {
   if (length(v) %% group_size != 0L) stop("length(v) must be divisible by group_size.")
   out <- v

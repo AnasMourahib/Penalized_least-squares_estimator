@@ -147,9 +147,11 @@ double mvnorm_cdf_genz(int m, const double *upper, const double *Sigma) {
         infin[i] = 0;
     }
 
+    /* mvtdst expects the strict lower triangle of the correlation matrix row by row:
+       (2,1), (3,1), (3,2), (4,1), ... */
     int index = 0;
-    for (int column = 0; column < m - 1; column++) {
-        for (int row = column + 1; row < m; row++) {
+    for (int row = 1; row < m; row++) {
+        for (int column = 0; column < row; column++) {
             double rho = Sigma[row * m + column] / (sd[row] * sd[column]);
             if (rho > 1.0) rho = 1.0;
             if (rho < -1.0) rho = -1.0;
@@ -158,7 +160,7 @@ double mvnorm_cdf_genz(int m, const double *upper, const double *Sigma) {
     }
 
     int nu = 0, maxpts = 25000 * m, inform = 0, rnd = 0;
-    double abseps = 1e-8, releps = 1e-8, estimated_error = 0.0, value = 0.0;
+    double abseps = 1e-4, releps = 0.0, estimated_error = 0.0, value = 0.0;
 
     mvtnorm_C_mvtdst(&m, &nu, lower, upper_std, infin, correl, delta,
                      &maxpts, &abseps, &releps, &estimated_error,

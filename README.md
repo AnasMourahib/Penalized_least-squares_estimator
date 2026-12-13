@@ -9,7 +9,7 @@ R and C code for the penalized least-squares (PLS) estimator of the coefficient 
 - `src/main.c`: the stable tail dependence functions and the penalized least-squares criteria (`SSR_row_HR`, `SSR_row_log`), called from R through `.C`.
 - `examples/fit_your_data.R`: fit the model to your own data.
 - `examples/simulation_example.R`: simulate from a mixture HR model, fit it, and compare the extreme directions.
-- `examples/equity_study_fit.R`: the fit on the training residuals of the equity study.
+- `examples/equity_study_fit.R` and `examples/submit_*.sh`: the equity study (choice of $k$, fit on the training residuals, bootstrap refits) as SLURM jobs.
 
 The previous version of the repository, with the scripts and results of the paper, is in the branch `archive-before-cleanup-`.
 
@@ -63,6 +63,7 @@ Main arguments of `main_oversteps_path_fold`:
 - `max_num_col`: largest number of columns tried.
 - `task`: `NULL` (default) for the full estimation, which returns a matrix $A$ with unit row sums; `"ED_identification"` stops after the joint fit, which is enough to read off the extreme directions.
 - `seed`: seed for the random starting values of the dependence parameters.
+- `gamma_param` (HR only): `"free"` (default) bounds each variogram entry separately, so the estimate need not be a valid variogram matrix in dimension $d$; `"cholesky"` parametrizes the variogram through the Cholesky factor of $\Sigma^{(1)} = (\Gamma_{1s} + \Gamma_{1t} - \Gamma_{st})_{s,t \neq 1}/2$, so that every estimate is valid (`lower_dep` and `upper_dep` are then ignored).
 - `lower_dep`, `upper_dep`: bounds of the dependence parameters (variogram entries for HR, $\alpha$ for the logistic). Defaults: $[0.05, 1]$ for HR and $[0.1, 0.3]$ for the logistic, as in the simulations; for real data with weaker dependence, raise `upper_dep` (e.g. 10).
 
 The output contains the final fit (`Estimation`), the selected number of columns (`num_col`), the selected penalty (`lambda_optim`), the cross-validation scores, and diagnostics for every number of columns tried (`diagnostics`).
