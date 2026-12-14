@@ -9,7 +9,6 @@ R and C code for the penalized least-squares (PLS) estimator of the coefficient 
 - `src/main.c`: the stable tail dependence functions and the penalized least-squares criteria (`SSR_row_HR`, `SSR_row_log`), called from R through `.C`.
 - `examples/equity_fit_fixed.R`: **quick start** (a few minutes). Fits the model to the GARCH residuals in `data/garch_2021.rds` with a fixed number of columns and a fixed penalty.
 - `examples/equity_fit_cv.R`: the same data, with the penalty chosen by cross-validation and the number of columns chosen by increasing it until a column is set to zero (a few hours).
-- `examples/fit_your_data.R`: template to fit the model to your own data.
 - `examples/simulation_example.R`: simulate from a mixture HR model, fit it, and compare the extreme directions.
 - `examples/equity_study_fit.R` and `examples/submit_*.sh`: the equity study of the paper (fit on the training residuals and bootstrap refits) as SLURM jobs.
 - `data/garch_2021.rds`: GARCH fits (2006-2021) of 15 daily return series (S&P 500, sector indices, Treasury, single stocks, gold); the standardized residuals are in `$Z` (an xts object, 3902 days).
@@ -39,6 +38,8 @@ From the repository root, after installing `tailDepFun`, `zoo` and `xts` and com
 Rscript examples/equity_fit_fixed.R   # fixed number of columns and penalty: a few minutes
 Rscript examples/equity_fit_cv.R      # cross-validation over the penalty and the number of columns: a few hours
 ```
+
+For your own data, replace the data block in `examples/equity_fit_cv.R` (from `readRDS(...)` to `colnames(X) <- ...`) by your own $n \times d$ matrix `X`, then use the selected values in `examples/equity_fit_fixed.R` for quick refits.
 
 ## Usage
 
