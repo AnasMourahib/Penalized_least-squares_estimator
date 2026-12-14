@@ -30,7 +30,7 @@ KN           <- 0.138                        # k_pair/n, as selected for the mix
 P_PEN        <- 0.4                          # penalty exponent
 NUM_CLASS    <- 5                            # cross-validation folds (one worker each)
 MAX_NUM_COL  <- 20                           # largest number of columns tried
-MAXIT_CV     <- 250                          # iterations of each fit inside the cross-validation
+MAXIT_CV     <- 100                          # iterations of each fit inside the cross-validation
 N_LAMBDA     <- 10                           # number of penalty values in the CV
 GAMMA_PARAM  <- "cholesky"                   # variogram parametrized through a Cholesky factor (always valid)
 GAMMA_START_P <- 0.985                       # quantile level of the empirical variogram used as starting value of Gamma
@@ -66,7 +66,7 @@ gamma_start <- function(X) {
 }
 
 fit_with_cv <- function(X, k, seed) {
-  lambda_grid <- (1 / sqrt(k)) * 10^seq(-6, -2, length.out = N_LAMBDA)
+  lambda_grid <- (1 / sqrt(k)) * 10^seq(-4, 0, length.out = N_LAMBDA)
   cl <- make_pls_cluster(NUM_CLASS, dll_path)
   on.exit(parallel::stopCluster(cl), add = TRUE)
   main_oversteps_path_fold(lambda_grid = lambda_grid, grid = Grid_points, type = "SSR_row_HR",
